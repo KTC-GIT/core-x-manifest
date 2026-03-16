@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-x-deployment
+  labels:
+    app: core-x
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: core-x
+  template:
+    metadata:
+      labels:
+        app: core-x
+    spec:
+      imagePullSecrets:
+        - name: registry-secret
+      containers:
+        - name: core-x-api
+          image: <private-registry>/<project>/<image>:<tag>
+          imagePullPolicy: Always
+
+          ports:
+            - containerPort: 8000
+
+          env:
+            - name: PROJECT_NAME
+              value: "Core-X"
+            - name: DB_HOST
+              value: "postgres-svc"
+            - name: DB_PORT
+              value: "db_port"
+            - name: DB_USER
+              value: "app_user"
+            - name: DB_NAME
+              value: "app_db"
+            - name: DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: db-secret
+                  key: password
+            - name: OPENAI_API_KEY
+              value: "ollama"
+            - name: OPENAI_BASE_URL
+              value: "<llm-endpoint>"
+            - name: MODEL_NAME
+              value: "qwen3:14b"
+            - name: REPORT_MODEL_NAME
+              value: "qwen3:32b-q4_k_m"
+            - name: TZ
+              value: Asia/Seoul
+            - name: XAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: llm-secrets
+                  key: XAI_API_KEY
+            - name: GPT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: llm-secrets
+                  key: GPT_API_KEY
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-auth-secret
+                  key: password
+            - name: REDIS_HOST
+              value: "<redis-host>"
+            - name: REDIS_PORT
+              value: "<redis-port>"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-x-svc
+spec:
+  type: ClusterIP
+  selector:
+    app: core-x
+  ports:
+    - port: 80
+      targetPort: 8000    # 80 -> 8000
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: core-x-ingress
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: my.domain.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: core-x-svc
+                port:
+                  number: 80

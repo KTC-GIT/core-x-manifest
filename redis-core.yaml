@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-core
+  namespace: default
+  labels:
+    app: redis-core
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis-core
+  template:
+    metadata:
+      labels:
+        app: redis-core
+    spec:
+      containers:
+        - name: redis
+          image: redis/redis-stack-server:7.4.0-v7
+          env:
+          - name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: redis-auth-secret
+                key: password
+          - name: REDIS_ARGS
+            value: "--requirepass $(REDIS_PASSWORD) --bind 0.0.0.0"
+          resources:
+            limits:
+              memory: "4Gi"
+            requests:
+              memory: "512Mi"
+          ports:
+            - containerPort: 6379
+              name: redis
+          volumeMounts:
+            - mountPath: /data
+              name: redis-data
+      volumes:
+        - name: redis-data
+          hostPath:
+            path: /data/redis
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-service
+  namespace: default
+spec:
+  type: NodePort
+  selector:
+    app: redis-core
+  ports:
+    - name: redis-tcp
+      port: 6379
+      targetPort: 6379
+      nodePort: 31379
